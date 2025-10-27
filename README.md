@@ -210,8 +210,8 @@ python -m bailing.robot config/config.yaml
 ## 📁 项目结构
 
 ```
-rag_vtuber/
-├── bailing/                    # 核心模块目录（原src）
+huizai/
+├── src/                    # 核心模块目录
 │   ├── robot.py               # Robot 主控制器
 │   ├── asr.py                 # 语音识别模块
 │   ├── vad.py                 # 语音活动检测
