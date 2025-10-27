@@ -42,11 +42,12 @@ LLM:
   OpenAILLM:
     model_name: deepseek-chat
     url: https://api.deepseek.com
-    api_key: sk-1cb36051457045eda755108a9159b57b
+    api_key: YOUR_DEEPSEEK_API_KEY_HERE  # 请替换为您的DeepSeek API密钥
   OllamaLLM:  # 添加Ollama配置
     model_name: qwen2.5:latest  # 或其他Ollama模型
     url: http://localhost:11434
     temperature: 0.7
+
 TTS:
   MacTTS:
     voice: Tingting
@@ -77,20 +78,15 @@ Rag:
   emb_model: BAAI/bge-small-zh
   model_name: deepseek-chat
   url: https://api.deepseek.com
-  api_key: sk-1cb36051457045eda755108a9159b57b
+  api_key: YOUR_DEEPSEEK_API_KEY_HERE  # 请替换为您的DeepSeek API密钥
 
 Memory:
   dialogue_history_path: tmp/
   memory_file: tmp/memory.json
   model_name: deepseek-chat
   url: https://api.deepseek.com
-  api_key: sk-1cb36051457045eda755108a9159b57b
+  api_key: YOUR_DEEPSEEK_API_KEY_HERE  # 请替换为您的DeepSeek API密钥
 
 TaskManager:
   functions_call_name: plugins/function_calls_config.json
   aigc_manus_enabled: false
-
-
-
-
-
