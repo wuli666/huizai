@@ -1,0 +1,1528 @@
+<html>
+<head>
+<script src="/js/live2dcubismcore.min.js"></script>
+<script src="/js/live2d.min.js"></script>
+<script src="/js/pixi.min.js"></script>
+<script src="/js/cubism4.min.js"></script>
+<!-- <script src="https://cdn.jsdelivr.net/npm/pixi-live2d-display/dist/index.min.js"></script> -->
+<script src="/js/jquery-3.1.1.min.js"></script>
+</head>
+
+<body>
+<canvas id=canvas></canvas>
+
+<div id="control">
+  <button onclick="JavaScript:window.location.href='/'">返回菜单</button>
+  <br />
+  
+  <label>数字人模型</label>
+  <select id="model_list"></select> 
+  <button id="update_model">更新模型</button>
+  <br />
+  
+  <label>眼神跟随鼠标</label>
+  <input type="radio" name="eyes" value="true" checked>
+  <label>跟随鼠标</label>
+  <input type="radio" name="eyes" value="false">
+  <label>前方直视</label>
+  <br />
+  
+  <label>背景控制</label>
+  <input type="radio" name="options" value="bg_color" checked>
+  <label>背景颜色</label>
+  <input id="bg_color" type="text" style="width:100px;">
+  <br />
+  <input type="radio" name="options" value="bg_img">
+  <label>背景图片</label>
+  <input type="file" id="imgupload" style="display:none"/>
+  <button id="openImgUpload">上传图片</button> 
+  <button id="update_bg">更新背景</button>
+  <br />
+
+  <div id="robot_status" style="margin:10px 0; padding:10px; background-color:rgba(0,0,0,0.7); border-radius:10px;">
+    <h3 style="color:#4CAF50; margin:0;">🤖 智能语音助手</h3>
+    <div id="connection_status" style="color:#FFA500;">正在连接...</div>
+    <div id="robot_state" style="color:#2196F3; margin-top:5px;">等待初始化...</div>
+    <div id="voice_status" style="color:#00BCD4; margin-top:5px;">🎤 实时语音对话已启动</div>
+  </div>
+
+  <div id="dialogue_history" style="width:400px; height:200px; background-color:rgba(0,0,0,0.8); color:white; padding:10px; border-radius:10px; overflow-y:auto; font-size:14px;">
+    <div style="color:#4CAF50;">🎤 语音助手已启动，请直接开始说话...</div>
+    <div style="color:#00BCD4; font-size:12px; margin-top:5px;">💡 提示：支持实时语音对话和智能工具调用</div>
+  </div>
+
+  <div id="status">
+    <div class="status-item">
+      <span class="status-label">🤖 机器人状态:</span>
+      <span id="robot-status" style="color: #4CAF50;">等待连接...</span>
+    </div>
+    <div class="status-item">
+      <span class="status-label">🔊 语音状态:</span>
+      <span id="voice-status" style="color: #4CAF50;">准备就绪</span>
+    </div>
+  </div>
+</div>
+
+<script type="text/javascript">
+// WebSocket连接
+let ws = null;
+let client_id = 'client_' + Math.random().toString(36).substr(2, 9);
+let isConnected = false;
+let currentAudio = null;
+let audioPlaybackFinished = false; // 添加标志防止重复通知
+
+// Live2D相关变量
+let model4 = null;
+let app = null;
+let currentModelLipSyncInfo = null;  // 存储当前模型的口型同步信息
+
+// 表情映射系统
+const emotionMapping = {
+  // emoji到表情索引的映射
+  '😊': 0,    // 开心
+  '😄': 0,    // 大笑
+  '😃': 0,    // 高兴
+  '🙂': 0,    // 微笑
+  '😀': 0,    // 开心
+  '😁': 1,    // 兴奋
+  '😆': 1,    // 大笑
+  '🤣': 1,    // 爆笑
+  '😂': 1,    // 笑哭
+  '😉': 2,    // 眨眼
+  '😏': 2,    // 得意
+  '🥰': 3,    // 害羞/爱心
+  '😍': 3,    // 爱慕
+  '🤔': 4,    // 思考
+  '😐': 4,    // 平静
+  '😑': 4,    // 无表情
+  '😔': 5,    // 失落
+  '😞': 5,    // 难过
+  '😢': 5,    // 哭泣
+  '😭': 5,    // 大哭
+  '😰': 6,    // 紧张
+  '😨': 6,    // 害怕
+  '😱': 6,    // 惊讶
+  '😮': 7,    // 惊讶
+  '😯': 7,    // 震惊
+  '😲': 7,    // 吃惊
+  
+  // 中文情感词汇映射
+  '开心': 0,
+  '高兴': 0,
+  '快乐': 0,
+  '愉快': 0,
+  '兴奋': 1,
+  '激动': 1,
+  '得意': 2,
+  '自豪': 2,
+  '害羞': 3,
+  '温柔': 3,
+  '思考': 4,
+  '冷静': 4,
+  '难过': 5,
+  '失落': 5,
+  '伤心': 5,
+  '紧张': 6,
+  '担心': 6,
+  '害怕': 6,
+  '惊讶': 7,
+  '震惊': 7,
+  '吃惊': 7,
+  
+  // 英文情感词汇映射
+  'happy': 0,
+  'joy': 0,
+  'glad': 0,
+  'excited': 1,
+  'proud': 2,
+  'shy': 3,
+  'love': 3,
+  'think': 4,
+  'calm': 4,
+  'sad': 5,
+  'cry': 5,
+  'worry': 6,
+  'fear': 6,
+  'surprise': 7,
+  'shock': 7
+};
+
+// 检测文本中的情感并返回对应的表情索引
+function detectEmotion(text) {
+  if (!text || typeof text !== 'string') return null;
+  
+  console.log('🎭 检测文本情感:', text);
+  
+  // 检查emoji
+  for (const [emoji, expressionIndex] of Object.entries(emotionMapping)) {
+    if (text.includes(emoji)) {
+      console.log(`🎭 检测到表情符号: ${emoji} -> 表情${expressionIndex}`);
+      return expressionIndex;
+    }
+  }
+  
+  // 检查情感词汇（转换为小写进行匹配）
+  const lowerText = text.toLowerCase();
+  for (const [emotion, expressionIndex] of Object.entries(emotionMapping)) {
+    if (emotion.length > 1 && lowerText.includes(emotion)) {
+      console.log(`🎭 检测到情感词汇: ${emotion} -> 表情${expressionIndex}`);
+      return expressionIndex;
+    }
+  }
+  
+  return null; // 没有检测到特定情感
+}
+
+// 初始化WebSocket连接
+function initWebSocket() {
+  const wsUrl = `ws://${window.location.host}/ws/${client_id}`;
+  ws = new WebSocket(wsUrl);
+  
+  ws.onopen = function(event) {
+    console.log('✅ WebSocket连接成功');
+    isConnected = true;
+    updateConnectionStatus('已连接', '#4CAF50');
+    updateVoiceStatus('🎤 实时语音检测运行中', '#4CAF50');
+    
+    // 请求Robot状态
+    sendMessage({
+      type: 'status_request'
+    });
+  };
+  
+  ws.onmessage = function(event) {
+    const message = JSON.parse(event.data);
+    handleWebSocketMessage(message);
+  };
+  
+  ws.onclose = function(event) {
+    console.log('❌ WebSocket连接关闭');
+    isConnected = false;
+    updateConnectionStatus('连接断开', '#f44336');
+    updateVoiceStatus('🔴 语音检测已断开', '#f44336');
+    
+    // 尝试重连
+    setTimeout(() => {
+      console.log('🔄 尝试重新连接...');
+      initWebSocket();
+    }, 3000);
+  };
+  
+  ws.onerror = function(error) {
+    console.error('❌ WebSocket错误:', error);
+    updateConnectionStatus('连接错误', '#f44336');
+    updateVoiceStatus('🔴 语音检测错误', '#f44336');
+  };
+}
+
+// 处理WebSocket消息
+function handleWebSocketMessage(message) {
+  console.log('📨 收到消息:', message);
+  
+  switch(message.type) {
+    case 'dialogue':
+      handleDialogueMessage(message.data);
+      break;
+    case 'tts_audio':
+      handleTTSAudioMessage(message.data);
+      break;
+    case 'status':
+      handleStatusMessage(message.data);
+      break;
+    case 'vad_status':
+      handleVadStatusMessage(message.data);
+      break;
+    case 'tool_calling':
+      handleToolCallingMessage(message.data);
+      break;
+    case 'tool_result':
+      handleToolResultMessage(message.data);
+      break;
+    default:
+      console.log('未知消息类型:', message.type);
+  }
+}
+
+// 处理对话消息
+function handleDialogueMessage(data) {
+  const role = data.role;
+  const content = data.content;
+  const isStreaming = data.type === 'streaming';
+  const messageId = data.message_id;
+  const isComplete = data.is_complete;
+  
+  const dialogueDiv = document.getElementById('dialogue_history');
+  
+  if (role === 'user') {
+    // 用户消息：直接创建新消息
+    const messageDiv = document.createElement('div');
+    messageDiv.style.marginBottom = '8px';
+    messageDiv.style.padding = '5px';
+    messageDiv.style.borderRadius = '5px';
+    messageDiv.style.backgroundColor = 'rgba(33, 150, 243, 0.3)';
+    messageDiv.style.color = '#2196F3';
+    messageDiv.innerHTML = `<strong>👤 用户:</strong> ${content}`;
+    
+    dialogueDiv.appendChild(messageDiv);
+    dialogueDiv.scrollTop = dialogueDiv.scrollHeight;
+    
+  } else if (role === 'assistant') {
+    if (isStreaming && messageId) {
+      // Streaming消息：查找或创建消息div
+      let messageDiv = document.getElementById(`message-${messageId}`);
+      
+      if (!messageDiv) {
+        // 首次收到该消息ID，创建新的消息div
+        messageDiv = document.createElement('div');
+        messageDiv.id = `message-${messageId}`;
+        messageDiv.style.marginBottom = '8px';
+        messageDiv.style.padding = '5px';
+        messageDiv.style.borderRadius = '5px';
+        messageDiv.style.backgroundColor = 'rgba(76, 175, 80, 0.3)';
+        messageDiv.style.color = '#4CAF50';
+        
+        dialogueDiv.appendChild(messageDiv);
+      }
+      
+      // 更新消息内容（显示累积的完整内容）
+      messageDiv.innerHTML = `<strong>🤖 辉仔:</strong> ${content}${isComplete ? '' : '<span class="typing-indicator">...</span>'}`;
+      
+      // 滚动到最新内容
+      dialogueDiv.scrollTop = dialogueDiv.scrollHeight;
+      
+      // 如果消息完成，更新状态
+      if (isComplete) {
+        updateRobotState('等待TTS音频...', '#4CAF50');
+        // 移除打字指示器样式
+        const typingIndicator = messageDiv.querySelector('.typing-indicator');
+        if (typingIndicator) {
+          typingIndicator.remove();
+        }
+      }
+      
+    } else {
+      // 非streaming消息：创建普通消息（保持向后兼容）
+      const messageDiv = document.createElement('div');
+      messageDiv.style.marginBottom = '8px';
+      messageDiv.style.padding = '5px';
+      messageDiv.style.borderRadius = '5px';
+      messageDiv.style.backgroundColor = 'rgba(76, 175, 80, 0.3)';
+      messageDiv.style.color = '#4CAF50';
+      messageDiv.innerHTML = `<strong>🤖 辉仔:</strong> ${content}`;
+      
+      dialogueDiv.appendChild(messageDiv);
+      dialogueDiv.scrollTop = dialogueDiv.scrollHeight;
+      
+      // 更新状态为等待TTS
+      updateRobotState('等待TTS音频...', '#4CAF50');
+    }
+  }
+}
+
+// 处理TTS音频消息
+function handleTTSAudioMessage(data) {
+  console.log('🔊 收到TTS音频消息');
+  
+  if (!data.audio) {
+    console.error('❌ TTS音频数据为空');
+    return;
+  }
+  
+  try {
+    // 重置播放完成标志
+    audioPlaybackFinished = false;
+    
+    // 强制停止当前播放的音频（更彻底的停止）
+    if (currentAudio) {
+      console.log('🔊 停止当前播放的音频');
+      
+      // 先移除所有事件监听器，防止触发ended事件
+      try {
+        currentAudio.removeEventListener('ended', () => {});
+        currentAudio.removeEventListener('error', () => {});
+        currentAudio.removeEventListener('canplaythrough', () => {});
+      } catch (e) {
+        console.log('移除事件监听器时出错:', e);
+      }
+      
+      // 然后停止音频
+      currentAudio.pause();
+      currentAudio.currentTime = 0;
+      currentAudio.src = '';
+      currentAudio.load();
+      currentAudio = null;
+    }
+    
+    // 强制停止Live2D之前的说话动画
+    if (model4 && model4.speaking) {
+      try {
+        console.log('🎭 强制停止之前的Live2D口型同步');
+        model4.stopSpeaking();
+      } catch (e) {
+        console.log('停止之前的说话动画:', e);
+      }
+    }
+    
+    // 短暂延迟确保之前的音频完全停止
+    setTimeout(() => {
+      try {
+        // 将base64音频转换为可播放的URL
+        const audioBlob = base64ToBlob(data.audio, 'audio/wav');
+        const audioUrl = URL.createObjectURL(audioBlob);
+        
+        console.log('🔊 创建新的音频URL:', audioUrl);
+        
+        // 更新状态
+        updateRobotState('正在播放语音...', '#4CAF50');
+        updateVoiceStatus('🔊 语音播放中', '#4CAF50');
+        
+        // 创建新的音频元素
+        currentAudio = new Audio(audioUrl);
+        currentAudio.volume = 1.0;
+        currentAudio.preload = 'auto';
+        
+        // 播放完成时的处理
+        currentAudio.addEventListener('ended', () => {
+          if (!audioPlaybackFinished) { // 防止重复处理
+            audioPlaybackFinished = true;
+            console.log('🔊 音频播放完成');
+            updateRobotState('等待对话...', '#4CAF50');
+            updateVoiceStatus('🎤 等待语音输入', '#4CAF50');
+            
+            // 通知后端音频播放完成
+            sendMessage({
+              type: 'audio_finished'
+            });
+            
+            // 清理资源
+            URL.revokeObjectURL(audioUrl);
+            currentAudio = null;
+          }
+        });
+        
+        // 播放错误处理
+        currentAudio.addEventListener('error', (e) => {
+          if (!audioPlaybackFinished) { // 防止重复处理
+            audioPlaybackFinished = true;
+            console.error('❌ 音频播放错误:', e);
+            updateRobotState('音频播放失败', '#f44336');
+            updateVoiceStatus('❌ 播放失败', '#f44336');
+            
+            // 播放失败时也要通知后端恢复VAD
+            sendMessage({
+              type: 'audio_finished'
+            });
+            
+            // 清理资源
+            URL.revokeObjectURL(audioUrl);
+            currentAudio = null;
+          }
+        });
+        
+        // 添加音频加载完成监听
+        currentAudio.addEventListener('canplaythrough', () => {
+          console.log('🔊 音频加载完成，可以播放');
+        });
+        
+        // 开始播放音频
+        const playPromise = currentAudio.play();
+        
+        if (playPromise !== undefined) {
+          playPromise.then(() => {
+            console.log('✅ 音频开始播放');
+            
+            // 检测文本中的情感并触发相应表情
+            if (data.text && model4) {
+              const detectedEmotion = detectEmotion(data.text);
+              if (detectedEmotion !== null) {
+                console.log(`🎭 检测到情感，触发表情: ${detectedEmotion}`);
+                setTimeout(() => {
+                  triggerExpression(model4, detectedEmotion);
+                }, 200);
+              }
+            }
+            
+            // 同时启动Live2D口型同步
+            if (model4) {
+              console.log('🎭 启动Live2D口型同步');
+              startLipSync(model4, audioUrl);
+            }
+            
+          }).catch(error => {
+            if (!audioPlaybackFinished) { // 防止重复处理
+              audioPlaybackFinished = true;
+              console.error('❌ 音频播放失败:', error);
+              updateRobotState('音频播放失败', '#f44336');
+              updateVoiceStatus('❌ 播放失败', '#f44336');
+              
+              // 播放失败时也要通知后端恢复VAD
+              sendMessage({
+                type: 'audio_finished'
+              });
+              
+              // 清理资源
+              URL.revokeObjectURL(audioUrl);
+              currentAudio = null;
+            }
+          });
+        }
+        
+      } catch (error) {
+        if (!audioPlaybackFinished) { // 防止重复处理
+          audioPlaybackFinished = true;
+          console.error('❌ 创建音频失败:', error);
+          updateRobotState('音频处理失败', '#f44336');
+          updateVoiceStatus('❌ 音频处理错误', '#f44336');
+          
+          // 音频处理失败时也要通知后端恢复VAD
+          sendMessage({
+            type: 'audio_finished'
+          });
+        }
+      }
+    }, 100); // 100ms延迟确保之前的音频完全停止
+    
+  } catch (error) {
+    if (!audioPlaybackFinished) { // 防止重复处理
+      audioPlaybackFinished = true;
+      console.error('❌ 处理TTS音频失败:', error);
+      updateRobotState('音频处理失败', '#f44336');
+      updateVoiceStatus('❌ 音频处理错误', '#f44336');
+      
+      // 音频处理失败时也要通知后端恢复VAD
+      sendMessage({
+        type: 'audio_finished'
+      });
+    }
+  }
+}
+
+// Base64转Blob函数
+function base64ToBlob(base64, mimeType) {
+  const byteCharacters = atob(base64);
+  const byteArrays = [];
+  
+  for (let offset = 0; offset < byteCharacters.length; offset += 512) {
+    const slice = byteCharacters.slice(offset, offset + 512);
+    const byteNumbers = new Array(slice.length);
+    
+    for (let i = 0; i < slice.length; i++) {
+      byteNumbers[i] = slice.charCodeAt(i);
+    }
+    
+    const byteArray = new Uint8Array(byteNumbers);
+    byteArrays.push(byteArray);
+  }
+  
+  return new Blob(byteArrays, { type: mimeType });
+}
+
+// 处理状态消息
+function handleStatusMessage(data) {
+  if (typeof data === 'string') {
+    if (data === 'playback_interrupted') {
+      updateRobotState('已打断播放', '#FF9800');
+      updateVoiceStatus('⏸️ 播放已打断', '#FF9800');
+      setTimeout(() => {
+        updateRobotState('等待对话...', '#4CAF50');
+        updateVoiceStatus('🎤 等待语音输入', '#4CAF50');
+      }, 2000);
+    }
+  } else if (typeof data === 'object') {
+    if (data.robot_ready) {
+      updateRobotState('辉仔就绪，可以对话', '#4CAF50');
+      updateVoiceStatus('🎤 语音检测就绪', '#4CAF50');
+    } else {
+      updateRobotState('辉仔未就绪', '#f44336');
+      updateVoiceStatus('🔴 语音检测未就绪', '#f44336');
+    }
+  }
+}
+
+// 处理VAD状态消息
+function handleVadStatusMessage(data) {
+  console.log('🎤 VAD状态更新:', data);
+  
+  const status = data.status;
+  const display = data.display;
+  
+  // 根据不同状态设置不同颜色
+  let color = '#4CAF50'; // 默认绿色
+  
+  switch(status) {
+    case 'start':
+      color = '#FF9800'; // 橙色 - 检测到语音
+      break;
+    case 'end':
+      color = '#2196F3'; // 蓝色 - 语音结束
+      break;
+    case 'processing':
+      color = '#9C27B0'; // 紫色 - 处理中
+      break;
+    case 'listening':
+      color = '#4CAF50'; // 绿色 - 监听中
+      break;
+    case 'playing':
+      color = '#FF5722'; // 红色 - 播放中，暂停检测
+      break;
+    default:
+      color = '#666'; // 灰色 - 其他状态
+  }
+  
+  updateVoiceStatus(display, color);
+}
+
+// 处理工具调用开始消息
+function handleToolCallingMessage(data) {
+  console.log('🛠️ 工具调用开始:', data);
+  
+  const { tool_name, arguments: args } = data;
+  
+  // 在对话框中显示工具调用提示
+  const dialogueDiv = document.getElementById('dialogue_history');
+  const messageDiv = document.createElement('div');
+  messageDiv.style.marginBottom = '8px';
+  messageDiv.style.padding = '5px';
+  messageDiv.style.borderRadius = '5px';
+  messageDiv.style.backgroundColor = 'rgba(156, 39, 176, 0.3)';
+  messageDiv.style.color = '#9C27B0';
+  
+  // 格式化参数显示
+  let argsText = '';
+  if (args && Object.keys(args).length > 0) {
+    const argsDisplay = Object.entries(args).map(([key, value]) => `${key}: ${value}`).join(', ');
+    argsText = ` (${argsDisplay})`;
+  }
+  
+  messageDiv.innerHTML = `<strong>🔧 正在调用工具:</strong> ${tool_name}${argsText}`;
+  
+  dialogueDiv.appendChild(messageDiv);
+  dialogueDiv.scrollTop = dialogueDiv.scrollHeight;
+}
+
+// 处理工具调用结果消息
+function handleToolResultMessage(data) {
+  console.log('🛠️ 工具调用结果:', data);
+  
+  const { tool_name, success, result, error } = data;
+  
+  // 将工具调用结果添加到主对话框中
+  const dialogueDiv = document.getElementById('dialogue_history');
+  const messageDiv = document.createElement('div');
+  messageDiv.style.marginBottom = '8px';
+  messageDiv.style.padding = '5px';
+  messageDiv.style.borderRadius = '5px';
+  
+  if (success) {
+    // 成功的工具调用 - 使用橙色背景
+    messageDiv.style.backgroundColor = 'rgba(255, 107, 53, 0.3)';
+    messageDiv.style.color = '#FF6B35';
+    messageDiv.innerHTML = `<strong>🛠️ ${tool_name}:</strong> ${result}`;
+    
+    // 如果结果包含TTS，也可以播放
+    if (data.speak && data.speak_text) {
+      updateRobotState('工具执行完成，播放结果...', '#4CAF50');
+    }
+  } else {
+    // 失败的工具调用 - 使用红色背景
+    messageDiv.style.backgroundColor = 'rgba(244, 67, 54, 0.3)';
+    messageDiv.style.color = '#f44336';
+    messageDiv.innerHTML = `<strong>❌ ${tool_name} 错误:</strong> ${error}`;
+  }
+  
+  dialogueDiv.appendChild(messageDiv);
+  dialogueDiv.scrollTop = dialogueDiv.scrollHeight;
+}
+
+// 发送WebSocket消息
+function sendMessage(message) {
+  if (ws && isConnected) {
+    ws.send(JSON.stringify(message));
+  } else {
+    console.error('WebSocket未连接');
+  }
+}
+
+// 更新连接状态
+function updateConnectionStatus(status, color) {
+  const statusDiv = document.getElementById('connection_status');
+  statusDiv.textContent = `连接状态: ${status}`;
+  statusDiv.style.color = color;
+}
+
+// 更新Robot状态
+function updateRobotState(state, color) {
+  const stateDiv = document.getElementById('robot_state');
+  stateDiv.textContent = `状态: ${state}`;
+  stateDiv.style.color = color;
+}
+
+// 更新语音状态
+function updateVoiceStatus(status, color) {
+  const statusDiv = document.getElementById('voice_status');
+  statusDiv.textContent = status;
+  statusDiv.style.color = color;
+}
+
+// 检查Live2D模型的口型参数
+function checkModelLipSyncParams(model) {
+  if (!model || !model.internalModel) {
+    console.log('❌ 模型未加载或不支持');
+    return { parameterCount: 0, mouthParams: [], allParams: [] };
+  }
+  
+  try {
+    const coreModel = model.internalModel.coreModel;
+    const parameterCount = coreModel.getParameterCount();
+    
+    console.log('🔍 Live2D模型参数检查:');
+    console.log('📊 总参数数量:', parameterCount);
+    
+    const mouthParams = [];
+    const allParams = [];
+    
+    for (let i = 0; i < parameterCount; i++) {
+      const paramId = coreModel.getParameterId(i);
+      allParams.push(paramId);
+      
+      // 检查是否为口型相关参数
+      if (paramId.toLowerCase().includes('mouth') || 
+          paramId.toLowerCase().includes('口') ||
+          paramId.includes('ParamMouth') ||
+          paramId.includes('PARAM_MOUTH')) {
+        mouthParams.push(paramId);
+        console.log('👄 找到口型参数:', paramId, '当前值:', coreModel.getParameterValue(i));
+      }
+    }
+    
+    console.log('👄 口型参数总数:', mouthParams.length);
+    console.log('🎭 口型参数列表:', mouthParams);
+    
+    // 检查表情数量
+    let expressionCount = 0;
+    try {
+      expressionCount = model.internalModel.motionManager?.expressionManager?.definitions?.length || 0;
+    } catch (e) {
+      console.log('⚠️ 无法获取表情数量:', e);
+    }
+    console.log('😊 表情数量:', expressionCount);
+    
+    // 检查音频支持
+    console.log('🔊 Live2D版本:', model.internalModel.settings?.version || 'unknown');
+    console.log('🔊 音频支持:', !!model.speak);
+    console.log('🔊 Audio Context支持:', !!window.AudioContext || !!window.webkitAudioContext);
+    
+    return {
+      parameterCount,
+      mouthParams,
+      allParams
+    };
+    
+  } catch (error) {
+    console.error('❌ 模型参数检查失败:', error);
+  }
+}
+
+// 增强的Live2D口型同步检测
+function enhanceLipSyncDetection(model) {
+  if (!model || !model.internalModel) return { supported: false };
+  
+  // 确保模型具有口型同步能力
+  try {
+    const coreModel = model.internalModel.coreModel;
+    if (coreModel) {
+      console.log('🎭 检查模型口型同步参数...');
+      
+      // 检查常用的口型参数
+      const mouthParams = [
+        'ParamMouthOpenY',
+        'ParamMouthForm', 
+        'PARAM_MOUTH_OPEN_Y',
+        'PARAM_MOUTH_FORM',
+        'ParamMouthOpen',
+        'PARAM_MOUTH_OPEN'
+      ];
+      
+      let foundMouthParams = [];
+      mouthParams.forEach(param => {
+        const index = coreModel.getParameterIndex(param);
+        if (index >= 0) {
+          foundMouthParams.push(param);
+        }
+      });
+      
+      // 检查表情数量 - 使用更准确的方法
+      let expressionCount = 0;
+      try {
+        // 尝试多种方法获取表情数量
+        if (model.internalModel.motionManager?.expressionManager?.definitions) {
+          expressionCount = model.internalModel.motionManager.expressionManager.definitions.length;
+        } else if (model.expressions) {
+          expressionCount = model.expressions.length;
+        } else {
+          // 如果无法获取确切数量，通过尝试调用来检测
+          for (let i = 0; i < 10; i++) {
+            try {
+              // 不实际调用，只是检查是否会抛出错误
+              if (model.internalModel.motionManager?.expressionManager?.getExpressionIndex) {
+                const index = model.internalModel.motionManager.expressionManager.getExpressionIndex(i.toString());
+                if (index >= 0) {
+                  expressionCount = Math.max(expressionCount, i + 1);
+                }
+              }
+            } catch (e) {
+              break;
+            }
+          }
+        }
+      } catch (e) {
+        console.log('⚠️ 无法精确检测表情数量，使用默认值');
+        expressionCount = 3; // 保守估计
+      }
+      
+      console.log('🎭 模型表情数量:', expressionCount);
+      console.log('🎭 发现的口型参数:', foundMouthParams);
+      
+      if (foundMouthParams.length > 0) {
+        console.log('✅ 模型支持口型同步');
+        return { 
+          supported: true, 
+          mouthParams: foundMouthParams,
+          expressionCount: expressionCount
+        };
+      } else {
+        console.log('⚠️ 模型可能不支持标准口型同步参数');
+        return { 
+          supported: false, 
+          mouthParams: [],
+          expressionCount: expressionCount
+        };
+      }
+    }
+  } catch (e) {
+    console.error('检查口型同步参数失败:', e);
+    return { supported: false, expressionCount: 3 };
+  }
+}
+
+// 简化的Live2D口型同步函数（直接使用工作版本的实现）
+function startLipSync(model, audioUrl) {
+  if (!model || !model.internalModel) {
+    console.error('❌ Live2D模型未准备好');
+    return;
+  }
+
+  try {
+    console.log('🎭 开始Live2D口型同步，音频URL:', audioUrl);
+    
+    // 停止之前的说话动画
+    if (model.speaking) {
+      model.stopSpeaking();
+    }
+    
+    // 创建音频元素来测试URL是否有效
+    const audioTest = new Audio(audioUrl);
+    audioTest.addEventListener('error', (e) => {
+      console.error('❌ Live2D音频测试失败:', e);
+      console.error('❌ 音频错误:', audioTest.error);
+    });
+    
+    // 使用和工作版本完全相同的参数
+    var audio_link = audioUrl;
+    var volume = 1;
+    var expression = 8;
+    var resetExpression = true;
+    var crossOrigin = "anonymous";
+    
+    console.log('🎭 使用标准口型同步参数:', {
+      audio_link, volume, expression, resetExpression, crossOrigin
+    });
+    
+    // 监听Live2D内部的音频错误
+    if (model.internalModel && model.internalModel.settings) {
+      console.log('🔍 Live2D模型设置:', model.internalModel.settings);
+    }
+    
+    // 直接调用speak方法，和工作版本完全一致
+    model.speak(audio_link, {
+      volume: volume, 
+      expression: expression, 
+      resetExpression: resetExpression, 
+      crossOrigin: crossOrigin
+    });
+    
+    console.log('✅ Live2D口型同步已启动');
+    
+    // 监听模型内部事件
+    if (model.internalModel) {
+      console.log('🎭 Live2D模型状态:', {
+        speaking: model.speaking,
+        internalModel: !!model.internalModel,
+        coreModel: !!model.internalModel.coreModel
+      });
+    }
+    
+  } catch (error) {
+    console.error('❌ Live2D口型同步启动失败:', error);
+    
+    // 备用方案1：不使用表情参数
+    try {
+      console.log('🔄 尝试备用方案1（无表情）...');
+      model.speak(audioUrl, { volume: 1, crossOrigin: "anonymous" });
+    } catch (e) {
+      console.log('备用方案1失败:', e);
+      
+      // 备用方案2：最简调用
+      try {
+        console.log('🆘 尝试备用方案2（最简调用）...');
+        model.speak(audioUrl);
+      } catch (e2) {
+        console.error('所有口型同步方案都失败:', e2);
+        
+        // 最后尝试：使用静态音频文件进行测试
+        try {
+          console.log('🆘 最后尝试：使用静态音频测试...');
+          model.speak("./Keira.wav", {volume: 1, expression: 8, resetExpression: true, crossOrigin: "anonymous"});
+          console.log('⚠️ 静态音频可以工作，问题在于动态音频URL');
+        } catch (e3) {
+          console.error('连静态音频都失败了:', e3);
+        }
+      }
+    }
+  }
+}
+
+// Cookie操作函数
+function getCookie(name) {
+  const value = "; " + document.cookie;
+  const parts = value.split("; " + name + "=");
+  if (parts.length === 2) return parts.pop().split(";").shift();
+}
+
+function setCookie(name, value, days) {
+  const date = new Date();
+  date.setTime(date.getTime() + (days * 24 * 60 * 60 * 1000));
+  const expires = "expires=" + date.toUTCString();
+  document.cookie = name + "=" + value + ";" + expires + ";path=/";
+}
+
+// 数字人模型配置
+let cubism4Model = '/models/{{ model_path }}/{{ model_path }}.model3.json';
+let selected_model = '{{ model_path }}';
+const model_list = JSON.parse('{{ model_list | safe }}');
+
+// 初始化模型列表
+var $select = $("#model_list");
+$select.empty();
+$.each(model_list, function(index, value) {
+  if (value == selected_model) {
+    $select.append($("<option selected></option>").attr("value", value).text(value));
+  } else {
+    $select.append($("<option></option>").attr("value", value).text(value));
+  }
+});
+
+// 眼神跟随设置
+let eye_bool = true;
+const eyesValue = getCookie("eyes");
+if (eyesValue) {
+  const radioButtons = document.getElementsByName("eyes");
+  radioButtons.forEach(radio => {
+    radio.checked = false;
+    if (radio.value == eyesValue) {
+      radio.checked = true;
+    }
+  });
+}
+
+if (getCookie("eyes") == "false") {
+  eye_bool = false;
+}
+
+// 背景设置
+const selectedValue = getCookie("bg_con");
+if (selectedValue) {
+  const radioButtons = document.getElementsByName("options");
+  radioButtons.forEach(radio => {
+    radio.checked = false;
+    if (radio.value === selectedValue) {
+      radio.checked = true;
+    }
+  });
+}
+
+if (getCookie("bg_color") === undefined) {
+  $("#bg_color").val("gray");
+} else {
+  $("#bg_color").val(getCookie("bg_color"));
+}
+
+let radioValue = $("input[name='options']:checked").val();
+
+if (radioValue == "bg_color") {
+  $("#canvas").css("background-color", $("#bg_color").val());
+} else {
+  if (getCookie("bg_img") !== undefined) {
+    let imageUrl = "/uploads/" + getCookie("bg_img");
+    $("#canvas").css("background-image", "url(" + imageUrl + ")");
+  }
+}
+
+// Live2D相关代码
+const live2d = PIXI.live2d;
+
+// 模型加载函数
+async function loadLive2DModel(modelPath) {
+  try {
+    console.log('🎭 开始加载Live2D模型:', modelPath);
+    
+    // 暂停WebSocket连接防止卡顿
+    const wasConnected = isConnected;
+    if (wasConnected) {
+      console.log('⏸️ 暂停WebSocket连接，避免模型加载时卡顿');
+    }
+    
+    // 清理现有模型
+    if (model4 && app && app.stage) {
+      app.stage.removeChild(model4);
+      model4.destroy();
+      model4 = null;
+    }
+    
+    // 加载新模型时显示加载状态
+    updateRobotState('正在加载模型...', '#FF9800');
+    updateVoiceStatus('⏳ 模型加载中，请稍候...', '#FF9800');
+    
+    // 使用setTimeout确保UI更新
+    await new Promise(resolve => setTimeout(resolve, 100));
+    
+    // 加载新模型
+    const newModel = await live2d.Live2DModel.from(modelPath, { 
+      autoInteract: eye_bool,
+      autoLoad: true
+    });
+    
+    if (app && app.stage) {
+      app.stage.addChild(newModel);
+      
+      const scaleX = (innerWidth) / newModel.width;
+      const scaleY = (innerHeight) / newModel.height;
+      
+      newModel.scale.set(Math.min(scaleX, scaleY));
+      newModel.y = innerHeight * 0.1;
+      newModel.x = innerWidth / 2;
+      
+      // 确保模型可交互
+      newModel.interactive = true;
+      newModel.buttonMode = true;
+      
+      // 添加拖拽功能
+      draggable(newModel);
+      
+      // 添加点击交互
+      newModel.on("hit", (hitAreas) => {
+        if (hitAreas.includes("Body")) {
+          newModel.motion("Tap");
+        }
+        if (hitAreas.includes("Head")) {
+          newModel.expression();
+        }
+      });
+      
+      model4 = newModel;
+      console.log('✅ Live2D模型加载成功，拖拽功能已启用');
+      
+      // 检查模型的口型同步参数
+      console.log('🔍 开始检查模型口型同步能力...');
+      checkModelLipSyncParams(newModel);
+      
+      // 检测模型的口型同步支持
+      const lipSyncInfo = enhanceLipSyncDetection(newModel);
+      currentModelLipSyncInfo = lipSyncInfo;  // 保存到全局变量
+      
+      if (lipSyncInfo.supported) {
+        console.log('🎭 模型支持口型同步功能');
+        console.log('🎭 口型参数:', lipSyncInfo.mouthParams);
+        console.log('🎭 表情数量:', lipSyncInfo.expressionCount);
+      } else {
+        console.log('⚠️ 模型可能不支持口型同步，将使用备用方案');
+      }
+      
+      // 枚举和测试模型的所有表情
+      testAllExpressions(newModel, lipSyncInfo.expressionCount);
+      
+      // 恢复状态
+      updateRobotState('模型加载完成', '#4CAF50');
+      updateVoiceStatus('🎤 语音检测已就绪', '#4CAF50');
+      
+      // 恢复WebSocket连接
+      if (wasConnected) {
+        console.log('🔄 恢复WebSocket连接');
+        await new Promise(resolve => setTimeout(resolve, 500));
+      }
+    }
+    
+  } catch (error) {
+    console.error('❌ Live2D模型加载失败:', error);
+    updateRobotState('模型加载失败', '#f44336');
+    updateVoiceStatus('❌ 模型加载错误', '#f44336');
+    alert('模型加载失败，请检查模型文件是否存在');
+  }
+}
+
+// 主初始化函数
+(async function main() {
+  try {
+    app = new PIXI.Application({
+      view: document.getElementById("canvas"),
+      autoStart: true,
+      resizeTo: window,
+      transparent: true,
+      backgroundAlpha: 0,
+    });
+
+    // 加载初始模型
+    await loadLive2DModel(cubism4Model);
+    
+    // 初始化WebSocket连接
+    initWebSocket();
+    
+    // 页面加载完成后显示提示
+    console.log('🎤 实时语音对话已自动启动');
+    updateVoiceStatus('🎤 实时语音检测已启动', '#4CAF50');
+    
+  } catch (error) {
+    console.error('❌ 应用初始化失败:', error);
+  }
+})();
+
+// 事件绑定
+$(document).ready(function() {
+  // 模型切换功能
+  $('#update_model').click(function() {
+    const selectedModel = $('#model_list').val();
+    if (selectedModel && selectedModel !== selected_model) {
+      selected_model = selectedModel;
+      cubism4Model = `/models/${selectedModel}/${selectedModel}.model3.json`;
+      
+      // 保存选择到Cookie
+      setCookie("selected_model", selectedModel, 30);
+      
+      // 加载新模型
+      loadLive2DModel(cubism4Model);
+      
+      console.log(`🎭 切换到模型: ${selectedModel}`);
+    }
+  });
+  
+  // 眼神跟随切换
+  $('input[name="eyes"]').click(function() {
+    var radioValue = $("input[name='eyes']:checked").val();
+    setCookie("eyes", radioValue, 1024);
+    eye_bool = radioValue === "true";
+    
+    // 重新加载模型以应用眼神跟随设置
+    if (model4) {
+      loadLive2DModel(cubism4Model);
+    }
+  });
+  
+  // 背景上传功能
+  $('#openImgUpload').click(function() {
+    $('#imgupload').click();
+  });
+  
+  $('#imgupload').change(function() {
+    const file = this.files[0];
+    if (file) {
+      // 检查文件类型
+      if (!file.type.match('image.*')) {
+        alert('请选择图片文件！');
+        return;
+      }
+      
+      // 检查文件大小 (限制为5MB)
+      if (file.size > 5 * 1024 * 1024) {
+        alert('文件大小不能超过5MB！');
+        return;
+      }
+      
+      const formData = new FormData();
+      formData.append('image', file);
+      
+      console.log('📁 开始上传背景图片...');
+      
+      fetch('/upload', {
+        method: 'POST',
+        body: formData
+      })
+      .then(response => response.json())
+      .then(data => {
+        if (data.filename) {
+          console.log('✅ 背景图片上传成功:', data.filename);
+          
+          // 设置为背景图片模式
+          $('input[name="options"][value="bg_img"]').prop('checked', true);
+          
+          // 保存到Cookie
+          setCookie("bg_img", data.filename, 30);
+          setCookie("bg_con", "bg_img", 30);
+          
+          // 应用背景
+          const imageUrl = `/uploads/${data.filename}`;
+          $("#canvas").css({
+            "background-image": `url(${imageUrl})`,
+            "background-size": "cover",
+            "background-position": "center",
+            "background-repeat": "no-repeat"
+          });
+          
+          alert('背景图片设置成功！');
+        } else {
+          throw new Error('上传响应无效');
+        }
+      })
+      .catch(error => {
+        console.error('❌ 背景图片上传失败:', error);
+        alert('背景图片上传失败，请重试');
+      });
+    }
+  });
+  
+  // 背景更新功能
+  $('#update_bg').click(function() {
+    var radioValue = $("input[name='options']:checked").val();
+    setCookie("bg_con", radioValue, 1024);
+    
+    if (radioValue === "bg_color") {
+      const color = $("#bg_color").val();
+      setCookie("bg_color", color, 1024);
+      $("#canvas").css({
+        "background-color": color,
+        "background-image": "none"
+      });
+      console.log(`🎨 背景颜色设置为: ${color}`);
+    } else if (radioValue === "bg_img") {
+      const bgImg = getCookie("bg_img");
+      if (bgImg) {
+        const imageUrl = `/uploads/${bgImg}`;
+        $("#canvas").css({
+          "background-image": `url(${imageUrl})`,
+          "background-color": "transparent",
+          "background-size": "cover",
+          "background-position": "center",
+          "background-repeat": "no-repeat"
+        });
+        console.log(`🎨 背景图片设置为: ${imageUrl}`);
+      }
+    }
+  });
+});
+
+// Live2D说话函数 (保留兼容性)
+function talk(model, audio) {
+  startLipSync(model, audio);
+}
+
+// 拖拽功能
+function draggable(model) {
+  model.buttonMode = true;
+  model.interactive = true;
+  
+  let dragging = false;
+  let dragData = null;
+  
+  model.on("pointerdown", (e) => {
+    dragging = true;
+    dragData = {
+      x: e.data.global.x - model.x,
+      y: e.data.global.y - model.y
+    };
+    console.log('🖱️ 开始拖拽Live2D模型');
+  });
+  
+  model.on("pointermove", (e) => {
+    if (dragging && dragData) {
+      model.position.x = e.data.global.x - dragData.x;
+      model.position.y = e.data.global.y - dragData.y;
+    }
+  });
+  
+  model.on("pointerupoutside", () => {
+    if (dragging) {
+      dragging = false;
+      dragData = null;
+      console.log('🖱️ 拖拽结束（外部释放）');
+    }
+  });
+  
+  model.on("pointerup", () => {
+    if (dragging) {
+      dragging = false;
+      dragData = null;
+      console.log('🖱️ 拖拽结束');
+    }
+  });
+  
+  // 添加鼠标悬停效果
+  model.on("pointerover", () => {
+    document.body.style.cursor = "grab";
+  });
+  
+  model.on("pointerout", () => {
+    if (!dragging) {
+      document.body.style.cursor = "default";
+    }
+  });
+  
+  model.on("pointerdown", () => {
+    document.body.style.cursor = "grabbing";
+  });
+  
+  model.on("pointerup", () => {
+    document.body.style.cursor = "grab";
+  });
+}
+
+// 测试模型的所有表情
+function testAllExpressions(model, maxExpressions) {
+  if (!model || !model.internalModel) return;
+  
+  console.log(`🎭 开始枚举模型表情 (预期数量: ${maxExpressions})`);
+  
+  const workingExpressions = [];
+  const testMethods = [
+    // 方法1: 数字索引
+    (i) => i,
+    // 方法2: 字符串索引
+    (i) => i.toString(),
+    // 方法3: f开头的表情名
+    (i) => `f0${i + 1}`,
+    // 方法4: expression开头
+    (i) => `expression_${i}`,
+    // 方法5: exp开头
+    (i) => `exp_${i}`,
+  ];
+  
+  // 测试0-9的表情索引
+  for (let i = 0; i < Math.max(maxExpressions, 10); i++) {
+    for (const method of testMethods) {
+      try {
+        const expressionId = method(i);
+        
+        // 尝试调用表情（不实际显示，只测试是否有效）
+        const originalExpression = model.internalModel.motionManager?.expressionManager?._currentExpression;
+        
+        model.expression(expressionId);
+        
+        // 如果没有抛出错误，说明这个表情存在
+        workingExpressions.push({
+          index: i,
+          id: expressionId,
+          method: method.toString()
+        });
+        
+        console.log(`✅ 发现有效表情: 索引${i} -> "${expressionId}"`);
+        
+        // 立即恢复到默认表情
+        setTimeout(() => {
+          try {
+            model.expression();
+          } catch (e) {}
+        }, 100);
+        
+        break; // 如果这个索引成功了，就不用试其他方法了
+        
+      } catch (e) {
+        // 这个表情不存在，继续尝试下一个方法
+        continue;
+      }
+    }
+  }
+  
+  // 更新全局信息
+  if (currentModelLipSyncInfo) {
+    currentModelLipSyncInfo.workingExpressions = workingExpressions;
+    currentModelLipSyncInfo.actualExpressionCount = workingExpressions.length;
+  }
+  
+  console.log(`🎭 表情枚举完成，发现 ${workingExpressions.length} 个有效表情:`, workingExpressions);
+  
+  if (workingExpressions.length === 0) {
+    console.log('⚠️ 未发现任何有效表情，该模型可能不支持表情动画');
+  }
+}
+
+// 触发Live2D表情
+function triggerExpression(model, expressionIndex) {
+  if (!model || !model.internalModel) {
+    console.log('❌ 模型未准备好，无法触发表情');
+    return;
+  }
+  
+  try {
+    console.log(`🎭 尝试触发表情: ${expressionIndex}`);
+    
+    // 使用当前模型的有效表情信息
+    if (currentModelLipSyncInfo && currentModelLipSyncInfo.workingExpressions) {
+      const workingExpressions = currentModelLipSyncInfo.workingExpressions;
+      
+      // 查找匹配的表情
+      const expressionInfo = workingExpressions.find(exp => exp.index === expressionIndex);
+      
+      if (expressionInfo) {
+        console.log(`🎭 使用有效表情: ${expressionInfo.id}`);
+        model.expression(expressionInfo.id);
+      } else {
+        // 如果没有找到精确匹配，尝试使用索引范围内的表情
+        if (workingExpressions.length > 0) {
+          const fallbackIndex = expressionIndex % workingExpressions.length;
+          const fallbackExpression = workingExpressions[fallbackIndex];
+          console.log(`🎭 使用备选表情: ${fallbackExpression.id} (索引${fallbackIndex})`);
+          model.expression(fallbackExpression.id);
+        } else {
+          // 最后的备选方案
+          console.log('🎭 使用默认表情方法');
+          model.expression();
+        }
+      }
+    } else {
+      // 如果没有表情信息，尝试直接使用索引
+      console.log(`🎭 直接使用表情索引: ${expressionIndex}`);
+      model.expression(expressionIndex);
+    }
+    
+    console.log(`✅ 表情 ${expressionIndex} 触发成功`);
+    
+  } catch (error) {
+    console.log(`⚠️ 表情 ${expressionIndex} 触发失败:`, error);
+    
+    // 备用方案：触发默认表情
+    try {
+      model.expression();
+      console.log('🎭 改用默认表情');
+    } catch (e) {
+      console.log('❌ 连默认表情都失败了:', e);
+    }
+  }
+}
+
+</script>
+
+<style>
+#control {
+  position: absolute;
+  top: 50px;
+  left: 50px;
+  color: white;
+  font-size: 18px;
+}
+
+#update_model, #openImgUpload, #update_bg {
+  background-color: #4CAF50;
+  color: white;
+  border: none;
+  padding: 8px 16px;
+  margin-left: 10px;
+  border-radius: 20px;
+  cursor: pointer;
+  font-size: 14px;
+  transition: all 0.3s ease;
+}
+
+#update_model:hover, #openImgUpload:hover, #update_bg:hover {
+  background-color: #45a049;
+}
+
+#update_model {
+  background-color: #2196F3;
+}
+
+#update_model:hover {
+  background-color: #1976D2;
+}
+
+#openImgUpload {
+  background-color: #FF9800;
+}
+
+#openImgUpload:hover {
+  background-color: #F57C00;
+}
+
+#update_bg {
+  background-color: #9C27B0;
+}
+
+#update_bg:hover {
+  background-color: #7B1FA2;
+}
+
+#robot_status {
+  border-left: 4px solid #4CAF50;
+}
+
+#dialogue_history {
+  font-family: monospace;
+  line-height: 1.4;
+}
+
+#dialogue_history::-webkit-scrollbar {
+  width: 8px;
+}
+
+#dialogue_history::-webkit-scrollbar-track {
+  background: rgba(255,255,255,0.1);
+  border-radius: 4px;
+}
+
+#dialogue_history::-webkit-scrollbar-thumb {
+  background: rgba(255,255,255,0.3);
+  border-radius: 4px;
+}
+
+#dialogue_history::-webkit-scrollbar-thumb:hover {
+  background: rgba(255,255,255,0.5);
+}
+
+#canvas {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+select, input[type="text"] {
+  padding: 4px 8px;
+  margin: 2px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  background-color: rgba(255,255,255,0.9);
+}
+
+label {
+  margin-right: 10px;
+  font-weight: bold;
+}
+
+#robot_status {
+  border-left: 4px solid #4CAF50;
+}
+
+/* 打字指示器样式 */
+.typing-indicator {
+  color: #4CAF50;
+  animation: blink 1s infinite;
+  font-weight: bold;
+}
+
+@keyframes blink {
+  0%, 50% { opacity: 1; }
+  51%, 100% { opacity: 0; }
+}
+</style>
+
+</body>
+</html>

@@ -1,0 +1,91 @@
+node_modules/
+public/chats/
+public/characters/
+public/User Avatars/
+public/backgrounds/
+public/groups/
+public/group chats/
+public/worlds/
+public/user/
+public/css/bg_load.css
+public/themes/
+public/OpenAI Settings/
+public/KoboldAI Settings/
+public/NovelAI Settings/
+public/TextGen Settings/
+public/instruct/
+public/context/
+public/scripts/extensions/third-party/
+public/stats.json
+/uploads/
+*.jsonl
+/config.conf
+/config.yaml
+/config.conf.bak
+/docker/config
+/docker/user
+/docker/extensions
+.DS_Store
+public/settings.json
+/thumbnails
+whitelist.txt
+.vscode/**
+!.vscode/extensions.json
+.idea/
+secrets.json
+/dist
+/backups/
+public/movingUI/
+public/QuickReplies/
+content.log
+cloudflared.exe
+public/assets/
+access.log
+/vectors/
+/cache/
+public/css/user.css
+# /plugins/
+*.msi
+
+# 模型文件 - 通常很大，不应该提交到Git
+models/
+*.model
+*.moc3
+*.model3.json
+*.cdi3.json
+*.physics3.json
+*.pose3.json
+*.userdata3.json
+*.vtube.json
+*.exp3.json
+*.mtn
+*.moc
+*.wav
+*.webp
+*.png
+*.jpg
+*.jpeg
+
+# 数据库文件
+chroma_db/
+*.sqlite3
+*.db
+
+# 临时文件和缓存
+tmp/
+uploads/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.so
+*.egg-info/
+dist/
+build/
+
+# 音频文件
+*.wav
+*.mp3
+*.flac
+*.aac
